@@ -1,5 +1,5 @@
 {
-  "name": "scope-reports",
+  "name": "scope-reports-service",
   "private": true,
   "description": "Checks a scope portal user's access to a report and hands out short-lived S3 links to its files",
   "type": "module",

@@ -1,4 +1,4 @@
-# scope-reports
+# scope-reports-service
 
 A small service that lets signed-in scope portal users open report files stored in the
 private S3 bucket `msk-scope-reports` (AWS account 890742576217).
@@ -28,8 +28,8 @@ read. The infrastructure lives in `knowledgesystems-k8s-deployment`.
 **Path rules:**
 - `<reportId>` must match `[a-z0-9_-]+`.
 - A path ending in `/`, or a bare report id, means `index.html`.
-- `..` and empty segments are rejected.
-- These are the same rules as `public/report-sw-lib.js`, which is shared with the service worker.
+- `..`, `.`, empty segments and encoded slashes are rejected.
+- `src/report-path.mjs` implements these. They match the portal's service worker (`public/report-sw-lib.js` in [cancer-cell-portal](https://github.com/knowledgesystems/cancer-cell-portal)), so keep the two in step. This copy is the one that decides access.
 
 **Errors** come back as JSON `{"error": "..."}`:
 
@@ -68,7 +68,6 @@ AWS credentials come from the default chain. On the cluster that's IRSA. Locally
 ## Develop
 
 ```sh
-cd scope-reports
 npm ci
 npm test
 
@@ -79,13 +78,22 @@ npm start
 
 ## Image
 
-`.github/workflows/scope-reports-image.yml` tests and builds the image on every push that
-touches this service. It pushes `ghcr.io/knowledgesystems/scope-reports:sha-<7-char sha>` for
-`linux/amd64` and `linux/arm64`, and the run summary shows the digest.
+`.github/workflows/image.yml` runs the tests on every push and pull request. On `main` it also
+builds `ghcr.io/cbioportal/scope-reports-service:sha-<7-char sha>` for `linux/amd64` and
+`linux/arm64` and pushes it. The run summary shows the digest.
 
-Build it locally from the repo root. The image includes `public/report-sw-lib.js` and its loader
-at their repo paths:
+To deploy a new version, pin the new tag and digest in the Deployment, which lives in
+`knowledgesystems-k8s-deployment`
+(`argocd/aws/203403084713/clusters/cbioportal-prod/apps/cell-explorer/scope-reports-deployment.yaml`).
 
 ```sh
-docker build -f scope-reports/Dockerfile -t scope-reports:local .
+docker build -t scope-reports-service:local .
 ```
+
+## Where this fits
+
+The scope portal (https://scope.mskcc.org) code is
+[knowledgesystems/cancer-cell-portal](https://github.com/knowledgesystems/cancer-cell-portal).
+- Its service worker (`public/report-sw.js`) calls `/files/...` for every report file.
+- Its report page calls `?download=` for download links.
+- Its `yarn publish-report` and `yarn migrate-reports` upload report files to the bucket.

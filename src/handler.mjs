@@ -1,7 +1,6 @@
-import { loadReportSwLib } from "../../scripts/lib/load-report-sw-lib.mjs";
 import { UpstreamError } from "./access.mjs";
+import { parseReportFilePath } from "./report-path.mjs";
 
-const { parseReportPath } = loadReportSwLib();
 const FILES_PREFIX = "/files/";
 
 /**
@@ -58,7 +57,7 @@ export function createHandler({ allowedOrigins, checkAccess, sign, urlTtlSeconds
     if (!rawPath.startsWith(FILES_PREFIX)) return fail(404, "not found", "no-route");
     if (req.method !== "GET") return fail(405, "method not allowed");
 
-    const parsed = parseReportPath(`/report-files/${rawPath.slice(FILES_PREFIX.length)}`);
+    const parsed = parseReportFilePath(rawPath.slice(FILES_PREFIX.length));
     if (!parsed) return fail(400, "invalid report path", "invalid-path");
     entry.reportId = parsed.reportId;
     entry.objectPath = parsed.objectPath;

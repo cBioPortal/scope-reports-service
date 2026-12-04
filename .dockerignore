@@ -1,0 +1,5 @@
+# Allowlist: the image needs only these.
+*
+!package.json
+!package-lock.json
+!src/

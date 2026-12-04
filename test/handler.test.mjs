@@ -12,6 +12,8 @@ let decide;
 let signCalls;
 let accessCalls;
 let logs;
+let existsCalls;
+let present;
 let server;
 
 function reset(decision = "allowed") {
@@ -19,6 +21,8 @@ function reset(decision = "allowed") {
   signCalls = [];
   accessCalls = [];
   logs = [];
+  existsCalls = [];
+  present = async () => true;
 }
 
 before(async () => {
@@ -32,6 +36,10 @@ before(async () => {
     sign: async (args) => {
       signCalls.push(args);
       return SIGNED;
+    },
+    objectExists: async (args) => {
+      existsCalls.push(args);
+      return present(args);
     },
     urlTtlSeconds: 300,
     log: (entry) => logs.push(entry),
@@ -182,4 +190,45 @@ test("logs without the token or URL", async () => {
   const text = JSON.stringify(logs);
   assert.ok(!text.includes("secret-token"));
   assert.ok(!text.includes("X-Amz-Signature"));
+});
+
+test("a download of a missing file is 404, so the portal shows its message instead of S3's error page", async () => {
+  reset("allowed");
+  present = async () => false;
+
+  const res = await request("/files/r1/data/gone.csv?download=gone.csv", { headers: { ...auth, Origin: LISTED } });
+
+  assert.equal(res.status, 404);
+  assert.deepEqual(JSON.parse(res.body), { error: "not found" });
+  assert.equal(res.headers["access-control-allow-origin"], LISTED);
+  assert.deepEqual(existsCalls, [{ reportId: "r1", objectPath: "data/gone.csv" }]);
+  assert.equal(signCalls.length, 0);
+  assert.equal(logs[0].decision, "missing");
+});
+
+test("checks that the file exists only for downloads, after the access check", async () => {
+  reset("allowed");
+  await request("/files/r1/index.html", { headers: auth });
+  assert.equal(existsCalls.length, 0, "page loads don't pay for an extra S3 call");
+
+  reset("denied");
+  await request("/files/r1/data/t.csv?download=t.csv", { headers: auth });
+  assert.equal(existsCalls.length, 0, "no S3 call for someone without access");
+});
+
+test("a failed existence check is a 502", async () => {
+  reset("allowed");
+  present = async () => {
+    throw new Error("S3 unreachable");
+  };
+  const res = await request("/files/r1/data/t.csv?download=t.csv", { headers: auth });
+  assert.equal(res.status, 502);
+  assert.equal(signCalls.length, 0);
+});
+
+test("CORS headers are on a 401, so the worker can read it and retry with a fresh token", async () => {
+  reset("unauthenticated");
+  const res = await request("/files/r1/index.html", { headers: { ...auth, Origin: LISTED } });
+  assert.equal(res.status, 401);
+  assert.equal(res.headers["access-control-allow-origin"], LISTED);
 });

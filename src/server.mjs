@@ -2,7 +2,7 @@ import http from "node:http";
 import { createAccessChecker } from "./access.mjs";
 import { loadConfig } from "./config.mjs";
 import { createHandler } from "./handler.mjs";
-import { createSigner } from "./signer.mjs";
+import { createObjectChecker, createSigner } from "./signer.mjs";
 
 const config = loadConfig(process.env);
 
@@ -14,6 +14,7 @@ const handler = createHandler({
     cacheSeconds: config.accessCacheSeconds,
   }),
   sign: createSigner({ bucket: config.bucket, region: config.region, ttlSeconds: config.urlTtlSeconds }),
+  objectExists: createObjectChecker({ bucket: config.bucket, region: config.region }),
   urlTtlSeconds: config.urlTtlSeconds,
   log: (entry) => console.log(JSON.stringify(entry)),
 });

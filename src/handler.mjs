@@ -9,7 +9,7 @@ const FILES_PREFIX = "/files/";
  *   GET /files/<reportId>/<path>[?download=<name>] → 200 {"url", "expiresIn"} | 400 | 401 | 404 | 502
  *   OPTIONS *                                      → 204 (CORS preflight for listed origins)
  */
-export function createHandler({ allowedOrigins, checkAccess, sign, urlTtlSeconds, log = () => {} }) {
+export function createHandler({ allowedOrigins, checkAccess, sign, objectExists, urlTtlSeconds, log = () => {} }) {
   const origins = new Set(allowedOrigins);
 
   return async function handle(req, res) {
@@ -77,6 +77,17 @@ export function createHandler({ allowedOrigins, checkAccess, sign, urlTtlSeconds
     if (decision !== "allowed") return fail(404, "not found", decision);
 
     const downloadFilename = query.get("download");
+    if (downloadFilename) {
+      // The browser navigates to a download link, so a missing file must fail here (the
+      // portal shows its message) rather than land the user on S3's error page.
+      let exists;
+      try {
+        exists = await objectExists({ reportId: parsed.reportId, objectPath: parsed.objectPath });
+      } catch {
+        return fail(502, "could not check the file", "exists-error");
+      }
+      if (!exists) return fail(404, "not found", "missing");
+    }
     let url;
     try {
       url = await sign({

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { S3Client } from "@aws-sdk/client-s3";
-import { contentDisposition, createSigner } from "../src/signer.mjs";
+import { contentDisposition, createObjectChecker, createSigner } from "../src/signer.mjs";
 
 const client = new S3Client({
   region: "us-east-1",
@@ -40,4 +40,27 @@ test("contentDisposition escapes quotes, backslashes, newlines and non-ASCII", (
     contentDisposition("it's (1)*.csv"),
     `attachment; filename="it's (1)*.csv"; filename*=UTF-8''it%27s%20%281%29%2A.csv`,
   );
+});
+
+test("createObjectChecker sends HeadObject for the report key and maps 404 to false", async () => {
+  const sent = [];
+  const fakeClient = (outcome) => ({
+    send: async (command) => {
+      sent.push(command);
+      return outcome();
+    },
+  });
+
+  const yes = createObjectChecker({ bucket: "msk-scope-reports", client: fakeClient(() => ({ $metadata: { httpStatusCode: 200 } })) });
+  assert.equal(await yes({ reportId: "r1", objectPath: "data/a b.csv" }), true);
+  assert.equal(sent[0].constructor.name, "HeadObjectCommand");
+  assert.deepEqual(sent[0].input, { Bucket: "msk-scope-reports", Key: "r1/data/a b.csv" });
+
+  const notFound = Object.assign(new Error("NotFound"), { name: "NotFound", $metadata: { httpStatusCode: 404 } });
+  const no = createObjectChecker({ bucket: "b", client: fakeClient(() => Promise.reject(notFound)) });
+  assert.equal(await no({ reportId: "r1", objectPath: "x" }), false);
+
+  const denied = Object.assign(new Error("Forbidden"), { name: "Forbidden", $metadata: { httpStatusCode: 403 } });
+  const broken = createObjectChecker({ bucket: "b", client: fakeClient(() => Promise.reject(denied)) });
+  await assert.rejects(broken({ reportId: "r1", objectPath: "x" }), /Forbidden/);
 });

@@ -22,7 +22,7 @@ read. The infrastructure lives in `knowledgesystems-k8s-deployment`.
 |---|---|
 | `GET /healthz` | `200 ok`; no auth needed |
 | `GET /files/<reportId>/<path>` with `Authorization: Bearer <supabase access token>` | `200 {"url": "<presigned S3 URL>", "expiresIn": 300}` |
-| `GET /files/<reportId>/<path>?download=<filename>` | the same, but the link makes S3 send `Content-Disposition: attachment` with that file name |
+| `GET /files/<reportId>/<path>?download=<filename>` | the same, but the link makes S3 send `Content-Disposition: attachment` with that file name. The service first checks that the file exists (S3 `HeadObject`) and answers `404` if it doesn't, so the browser never lands on S3's error page |
 | `OPTIONS *` | `204`, with CORS headers only for an allowed origin |
 
 **Path rules:**
